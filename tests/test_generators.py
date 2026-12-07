@@ -1,7 +1,8 @@
 """
 COMPONENT : Tests — Graph generators
-PURPOSE   : Verify Erdős–Rényi and random regular generators against known
-            answers, input validation, and seed reproducibility (Day 2).
+PURPOSE   : Verify Erdős–Rényi and random regular (Day 2), grid and complete
+            (Day 3) generators against known answers, input validation, and
+            seed reproducibility.
 INPUTS    : graph.generators.
 OUTPUTS   : pytest results.
 DEPENDS ON: pytest, networkx, config.
@@ -19,10 +20,15 @@ import pytest
 
 import config
 from graph.generators import (
+    COMPLETE,
     ERDOS_RENYI,
+    GRID,
     RANDOM_REGULAR,
+    generate_complete,
     generate_erdos_renyi,
+    generate_grid,
     generate_random_regular,
+    grid_node_id,
 )
 
 
@@ -219,3 +225,93 @@ def test_global_random_state_does_not_affect_seeded_graph() -> None:
     random.seed(999)
     b = generate_erdos_renyi(30, 0.4, seed=7).graph
     assert edge_set(a) == edge_set(b)
+
+
+# ---------------------------------------------------------------------------
+# Grid (Day 3)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "rows, cols, edges",
+    [(1, 1, 0), (1, 5, 4), (5, 1, 4), (2, 3, 7), (3, 2, 7), (4, 5, 31), (10, 20, 370)],
+)
+def test_grid_node_and_edge_counts(rows: int, cols: int, edges: int) -> None:
+    # Hand count: rows*(cols-1) horizontal + cols*(rows-1) vertical edges.
+    result = generate_grid(rows, cols)
+    assert_simple_undirected(result.graph, rows * cols)
+    assert result.graph.number_of_edges() == edges
+
+
+def test_grid_2x3_exact_edges() -> None:
+    # 0 1 2
+    # 3 4 5
+    expected = {(0, 1), (1, 2), (3, 4), (4, 5), (0, 3), (1, 4), (2, 5)}
+    assert edge_set(generate_grid(2, 3).graph) == expected
+
+
+def test_grid_only_horizontal_and_vertical_neighbours() -> None:
+    rows, cols = 6, 7
+    G = generate_grid(rows, cols).graph
+    for u, v in G.edges:
+        (r1, c1), (r2, c2) = G.nodes[u]["coord"], G.nodes[v]["coord"]
+        assert abs(r1 - r2) + abs(c1 - c2) == 1  # adjacent, never diagonal
+
+
+def test_grid_labels_are_row_major() -> None:
+    G = generate_grid(3, 4).graph
+    for node, data in G.nodes(data=True):
+        r, c = data["coord"]
+        assert node == grid_node_id(r, c, 4) == r * 4 + c
+
+
+def test_grid_is_deterministic_and_records_parameters() -> None:
+    a, b = generate_grid(4, 5), generate_grid(4, 5)
+    assert edge_set(a.graph) == edge_set(b.graph)
+    assert a.graph_type == GRID and a.params == {"rows": 4, "cols": 5}
+    assert a.seed is None
+    assert a.is_connected
+
+
+@pytest.mark.parametrize(
+    "rows, cols, message",
+    [
+        (0, 3, "between 1 and"),
+        (3, 0, "between 1 and"),
+        (-2, 3, "between 1 and"),
+        (config.MAX_GRID_DIMENSION + 1, 1, "between 1 and"),
+        (2.0, 3, "whole number"),
+        (2, "3", "whole number"),
+        (True, 3, "whole number"),
+        (20, 20, "above the application limit"),  # 400 > MAX_NODES
+    ],
+)
+def test_grid_rejects_invalid_dimensions(rows, cols, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        generate_grid(rows, cols)
+
+
+# ---------------------------------------------------------------------------
+# Complete (Day 3)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("n", [1, 2, 3, 10, config.MAX_NODES])
+def test_complete_has_n_choose_2_edges(n: int) -> None:
+    result = generate_complete(n)
+    assert_simple_undirected(result.graph, n)
+    assert result.graph.number_of_edges() == n * (n - 1) // 2
+    assert all(deg == n - 1 for _, deg in result.graph.degree)
+
+
+def test_complete_records_parameters() -> None:
+    result = generate_complete(6)
+    assert result.graph_type == COMPLETE
+    assert result.params == {"n": 6}
+    assert result.seed is None
+
+
+@pytest.mark.parametrize("n", [0, config.MAX_NODES + 1, 4.0, None])
+def test_complete_rejects_invalid_n(n) -> None:
+    with pytest.raises(ValueError, match="vertices n"):
+        generate_complete(n)
+
+
+def test_all_four_type_names_match_config() -> None:
+    assert (ERDOS_RENYI, RANDOM_REGULAR, GRID, COMPLETE) == config.GRAPH_TYPES

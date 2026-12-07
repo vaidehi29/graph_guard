@@ -132,6 +132,63 @@ Acceptance checks (all **measured**, 2026-12-07; `tests/test_generators.py`):
   single graph 0.51 s and median 0.08 s.
 - `pytest`: **95 passed** (whole suite).
 
+### Day 3 — grid and complete generators, graph properties: complete
+
+`graph/generators.py` adds:
+
+- `generate_grid(rows, cols)`: each vertex joins its horizontal and
+  vertical neighbours only. Node `(r, c)` gets label `r·cols + c`, and each
+  node keeps a `coord = (r, c)` attribute for drawing.
+- `generate_complete(n)`: K_n with n(n−1)/2 edges.
+
+Both are deterministic, so they take no seed (recorded as `seed = None`).
+
+| Input | Accepted |
+|---|---|
+| `rows`, `cols` | whole numbers from 1 to 30, with rows·cols ≤ 200 |
+| `n` (complete) | whole number, 1 ≤ n ≤ 200 |
+
+`graph/graph_properties.py` adds `compute_graph_properties(G)`. It returns
+the vertex and edge counts, density, average, minimum and maximum degree,
+degree distribution, number of components, their sizes (largest first),
+and whether the graph is connected.
+
+| Metric | Definition | Undefined case |
+|---|---|---|
+| Density | 2\|E\| / (n(n−1)) | n < 2 → N/A |
+| Average degree | 2\|E\| / n | n = 0 → N/A |
+| Min / max degree | — | n = 0 → N/A |
+| Connected | exactly one component | empty graph → No; one vertex → Yes |
+
+It rejects directed graphs, multigraphs, and graphs with self-loops,
+because they are outside the project's graph model.
+
+The Graph Generation page now has a **properties panel**: eight metrics, a
+warning listing component sizes when the graph is disconnected, and a
+degree-distribution bar chart. The formulas are shown under the metrics.
+It displays the preview graph until the Day 4 controls exist.
+
+Acceptance checks (all **measured**, 2026-12-07):
+
+- A 1 × 1 grid has 1 node and 0 edges.
+- A 2 × 3 grid has 6 nodes and exactly the edges
+  {0-1, 1-2, 3-4, 4-5, 0-3, 1-4, 2-5}.
+- Grid edge counts match rows·(cols−1) + cols·(rows−1) for 7 sizes; no
+  diagonal edges; labels are row-major.
+- Complete graphs have n(n−1)/2 edges and degree n−1 everywhere
+  (n = 1, 2, 3, 10, 200).
+- Properties match hand calculations on:
+  - a path P4;
+  - a disconnected graph (triangle + edge + isolated vertex: 3 components of
+    sizes 3, 2, 1);
+  - K5 (density 1);
+  - a 2 × 3 grid;
+  - empty, single-vertex, and two-isolated-vertex graphs.
+- Computing properties leaves the graph unchanged.
+- The app's properties panel shows the preview graph's values: 4 vertices,
+  4 edges, density 0.667, average degree 2.000, 1 component, connected.
+- `pytest`: **140 passed** (whole suite).
+
 ## Design decisions so far
 
 - **Configuration layer.** All defaults, limits, seeds, and thresholds live
@@ -169,15 +226,21 @@ Acceptance checks (all **measured**, 2026-12-07; `tests/test_generators.py`):
 - **Feasibility.** With 0 ≤ d < n and n·d even, a simple d-regular graph
   always exists, so these two checks are the complete feasibility test.
 
+- **Grids share the node limit.** A grid is limited to 30 per side and to
+  200 vertices in total, the same node limit as the other families, because
+  analysis cost depends on the vertex count rather than the family. For
+  example, a 20 × 20 grid (400 vertices) is rejected with a message.
+- **Density for n < 2 is N/A.** `nx.density` returns 0 there, which would
+  present an undefined ratio as a measured zero.
+
 ## Next step
 
-Day 3: in `graph/generators.py`, add `generate_grid(rows, cols)` (with fixed
-integer labels) and `generate_complete(n)`. In `graph/graph_properties.py`,
-add `compute_graph_properties(G)`. Then add a properties panel to the UI.
-Tests to include:
+Day 4 is graph visualization and graph configuration state:
 
-- A 1 × 1 grid has 1 node and 0 edges.
-- A 2 × 3 grid has 6 nodes and 7 edges.
-- A complete graph has n(n−1)/2 edges.
-- Density, degree, and component values match hand calculations,
-  including on disconnected and very small graphs.
+- generation controls that change with the selected graph type;
+- a layout selector (spring, circular, shell, and grid layout for grids,
+  using the `coord` attribute);
+- the graph seed and parameters displayed beside the graph;
+- the generated graph stored in `st.session_state`, so reruns don't change
+  it;
+- the preview graph replaced by the generated graph in the properties panel.

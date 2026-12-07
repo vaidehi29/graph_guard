@@ -1,9 +1,10 @@
 """
 COMPONENT : Graph generators
-PURPOSE   : Create seeded, validated, simple undirected graphs for the four
-            supported families. Day 2: Erdős–Rényi and random regular.
-            Day 3 adds grid and complete.
-INPUTS    : Family parameters (n, p, d, ...) and an optional integer graph seed.
+PURPOSE   : Create validated, simple undirected graphs for the four
+            supported families: Erdős–Rényi and random regular (seeded),
+            grid and complete (deterministic).
+INPUTS    : Family parameters (n, p, d, rows, cols) and, for the random
+            families, an optional integer graph seed.
 OUTPUTS   : GeneratedGraph records holding the graph plus the exact
             parameters and seed used. Invalid parameters raise ValueError
             with a user-readable message; nothing is silently corrected.
@@ -25,6 +26,8 @@ import config
 
 ERDOS_RENYI = "Erdős–Rényi"
 RANDOM_REGULAR = "Random regular"
+GRID = "Grid"
+COMPLETE = "Complete"
 
 
 @dataclass(frozen=True)
@@ -159,3 +162,70 @@ def generate_random_regular(n: int, d: int, seed: int | None = None) -> Generate
     H.add_nodes_from(range(n))
     H.add_edges_from(G.edges)
     return GeneratedGraph(H, RANDOM_REGULAR, {"n": n, "d": d}, seed)
+
+
+def grid_node_id(row: int, col: int, cols: int) -> int:
+    """Map grid coordinates to the integer node label (row-major order).
+
+    DECISION: node ``(r, c)`` gets label ``r * cols + c``, so labels run
+    0..rows*cols-1 left to right, top to bottom. The mapping is fixed so the
+    same grid always has the same labels.
+    """
+    return row * cols + col
+
+
+def generate_grid(rows: int, cols: int) -> GeneratedGraph:
+    """Generate a rows x cols grid graph with integer node labels.
+
+    Each vertex is joined to its horizontal and vertical neighbours only (no
+    diagonals, no wrap-around). Each node carries a ``coord`` attribute,
+    ``(row, col)``, so a grid can later be drawn in its natural layout.
+    The grid is deterministic, so it takes no seed.
+
+    Raises:
+        ValueError: if a dimension is not a positive whole number, exceeds
+            the grid dimension limit, or rows*cols exceeds the node limit.
+    """
+    for name, value in (("rows", rows), ("columns", cols)):
+        if not _is_int(value):
+            raise ValueError(f"Grid {name} must be a whole number, got {value!r}.")
+        if not 1 <= value <= config.MAX_GRID_DIMENSION:
+            raise ValueError(
+                f"Grid {name} must be between 1 and {config.MAX_GRID_DIMENSION} "
+                f"(application limit), got {value}."
+            )
+    # DECISION: a grid is subject to the same node limit as the other families,
+    # because analysis cost depends on the node count, not on the family.
+    if rows * cols > config.MAX_NODES:
+        raise ValueError(
+            f"A {rows} x {cols} grid has {rows * cols} vertices, above the "
+            f"application limit of {config.MAX_NODES}."
+        )
+
+    G = nx.Graph()
+    for r in range(rows):
+        for c in range(cols):
+            G.add_node(grid_node_id(r, c, cols), coord=(r, c))
+    for r in range(rows):
+        for c in range(cols):
+            here = grid_node_id(r, c, cols)
+            if c + 1 < cols:
+                G.add_edge(here, grid_node_id(r, c + 1, cols))  # horizontal
+            if r + 1 < rows:
+                G.add_edge(here, grid_node_id(r + 1, c, cols))  # vertical
+    return GeneratedGraph(G, GRID, {"rows": rows, "cols": cols}, None)
+
+
+def generate_complete(n: int) -> GeneratedGraph:
+    """Generate the complete graph K_n: every pair of distinct vertices is joined.
+
+    The graph is deterministic, so it takes no seed. It has n(n-1)/2 edges.
+
+    Raises:
+        ValueError: if n is not a whole number within the application limit.
+    """
+    n = _validate_n(n)
+    H = nx.Graph()
+    H.add_nodes_from(range(n))
+    H.add_edges_from(nx.complete_graph(n).edges)
+    return GeneratedGraph(H, COMPLETE, {"n": n}, None)
