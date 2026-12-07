@@ -96,6 +96,42 @@ Acceptance checks (all **measured**, 2026-12-07):
   Day 2 generators.
 - `pytest`: **30 passed**.
 
+### Day 2 — Erdős–Rényi and random regular generators: complete
+
+`graph/generators.py` provides:
+
+- `generate_erdos_renyi(n, p, seed)`: G(n, p); each possible edge is kept
+  independently with probability p.
+- `generate_random_regular(n, d, seed)`: a random graph where every vertex
+  has degree d.
+
+Both return a `GeneratedGraph` record: the graph (simple, undirected, nodes
+`0..n-1`), the graph type, the exact parameters, the seed, and
+`is_connected`. Invalid input raises `ValueError` with a readable message;
+nothing is silently corrected.
+
+| Input | Accepted |
+|---|---|
+| `n` | whole number, 1 ≤ n ≤ 200 (application limit) |
+| `p` | number in [0, 1] |
+| `d` | whole number, 0 ≤ d < n, with n·d even |
+| `seed` | whole number, or `None` for an unseeded run |
+
+Acceptance checks (all **measured**, 2026-12-07; `tests/test_generators.py`):
+
+- ER with p = 0 has 0 edges and with p = 1 is complete (n = 1, 2, 10, 50).
+- Random regular graphs have degree d at every vertex, including dense
+  degrees (n = 200, d = 190, 198, 199).
+- Odd n·d, d ≥ n, negative d, and non-integer d are rejected.
+- The same parameters and seed give the same edge set; a different seed gives
+  a different one.
+- Disconnected output is reported (`is_connected = False`), not regenerated.
+- Generators neither read nor change Python's or NumPy's global random state,
+  so the graph seed stays independent of the other two seeds.
+- Speed: every degree d at n = 200 with seeds 1–3 (600 graphs), slowest
+  single graph 0.51 s and median 0.08 s.
+- `pytest`: **95 passed** (whole suite).
+
 ## Design decisions so far
 
 - **Configuration layer.** All defaults, limits, seeds, and thresholds live
@@ -117,13 +153,31 @@ Acceptance checks (all **measured**, 2026-12-07):
 - **Error boundary.** `app.py` catches errors at the page level. A
   `ValueError` is shown as "Invalid input"; anything else is shown with its
   technical details in an expander. Errors are reported, never hidden.
+- **ER algorithm.** `nx.gnp_random_graph` is used for every p, not
+  `fast_gnp_random_graph`, so a single algorithm defines what each seed
+  produces.
+- **Dense random regular graphs use the complement.** NetworkX's random
+  regular generator stalled on dense degrees (measured: n = 200 with
+  d = 190 or 198 ran over 20 s without finishing, while d = 100 took
+  0.05 s). The complement of an (n−1−d)-regular graph is exactly d-regular,
+  and the parity condition is unchanged. So for d > (n−1)/2 the generator
+  builds the sparse graph and complements it. The result is still an exact,
+  seeded d-regular graph. For dense d, the graph a seed produces differs from
+  what NetworkX's function would give for that seed directly.
+  APPROX: NetworkX's generator is only approximately uniform over
+  d-regular graphs. Complementing is one-to-one, so it does not change that.
+- **Feasibility.** With 0 ≤ d < n and n·d even, a simple d-regular graph
+  always exists, so these two checks are the complete feasibility test.
 
 ## Next step
 
-Day 2: `graph/generators.py` with `generate_erdos_renyi(n, p, seed)` and
-`generate_random_regular(n, d, seed)`, their input validation, and tests:
+Day 3: in `graph/generators.py`, add `generate_grid(rows, cols)` (with fixed
+integer labels) and `generate_complete(n)`. In `graph/graph_properties.py`,
+add `compute_graph_properties(G)`. Then add a properties panel to the UI.
+Tests to include:
 
-- ER with p = 0 has no edges, and with p = 1 it is complete.
-- Every vertex of a regular graph has degree d.
-- Impossible (n, d) combinations are rejected.
-- The same seed reproduces the same edge set.
+- A 1 × 1 grid has 1 node and 0 edges.
+- A 2 × 3 grid has 6 nodes and 7 edges.
+- A complete graph has n(n−1)/2 edges.
+- Density, degree, and component values match hand calculations,
+  including on disconnected and very small graphs.
