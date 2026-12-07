@@ -40,7 +40,10 @@ MAX_NODES: int = 200
 MAX_GRID_DIMENSION: int = 30
 
 DEFAULT_NODES: int = 20
-DEFAULT_ER_PROBABILITY: float = 0.2
+# DECISION: 0.25, not 0.2, so the default graph (n=20, seed 42) is connected
+# (CLAUDE.md 1.2). Measured 2026-12-07: p=0.2 with seed 42 gave 2 components;
+# p=0.25 is connected for seed 42 and for 92 of seeds 0-99.
+DEFAULT_ER_PROBABILITY: float = 0.25
 DEFAULT_REGULAR_DEGREE: int = 3
 DEFAULT_GRID_ROWS: int = 4
 DEFAULT_GRID_COLS: int = 5
@@ -82,6 +85,14 @@ CATEGORY_COLORS: dict[str, str] = {
     "Important": "gold",  # "yellow" is hard to read on a white background
     "Not Important": "green",
 }
+
+# ---------------------------------------------------------------------------
+# Graph drawing (Day 4)
+# ---------------------------------------------------------------------------
+# DECISION: above this many vertices, vertex labels are hidden because they
+# overlap and become unreadable; every vertex id stays available on hover.
+MAX_LABELLED_NODES: int = 60
+DEFAULT_LAYOUT: str = "Spring"
 
 # ---------------------------------------------------------------------------
 # Application sections (Day 1 skeleton)
@@ -144,6 +155,10 @@ def validate_config() -> None:
         and 1 <= DEFAULT_GRID_COLS <= MAX_GRID_DIMENSION
     ):
         raise ValueError("Default grid dimensions must be positive and within limits.")
+    if DEFAULT_GRID_ROWS * DEFAULT_GRID_COLS > MAX_NODES:
+        raise ValueError("Default grid must not exceed the node limit.")
+    if MAX_LABELLED_NODES < 1:
+        raise ValueError("MAX_LABELLED_NODES must be at least 1.")
     validate_thresholds(DEFAULT_CATEGORY_THRESHOLDS)
     if set(CATEGORY_COLORS) != {name for name, _, _ in DEFAULT_CATEGORY_THRESHOLDS}:
         raise ValueError("Every category needs exactly one colour.")

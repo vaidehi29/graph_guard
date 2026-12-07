@@ -36,6 +36,7 @@ MODULES = [
     "simulation",
     "experiments",
     "dashboard",
+    "dashboard.state",
     "dashboard.graph_page",
     "dashboard.demand_pairs_page",
     "dashboard.criticality_page",
@@ -129,19 +130,3 @@ def test_app_renders_each_section_without_exception(section: str) -> None:
     assert not at.exception
     assert not at.error
     assert at.header[0].value == section
-
-
-def test_graph_page_shows_properties_panel() -> None:
-    # Preview diamond: n=4, m=4, density 8/12, average degree 2, connected.
-    from streamlit.testing.v1 import AppTest
-
-    at = AppTest.from_file(str(PROJECT_ROOT / "app.py"), default_timeout=30)
-    at.run()
-    assert not at.exception
-    metrics = {m.label: m.value for m in at.metric}
-    assert metrics["Vertices"] == "4"
-    assert metrics["Edges"] == "4"
-    assert metrics["Density"] == "0.667"
-    assert metrics["Average degree"] == "2.000"
-    assert metrics["Components"] == "1"
-    assert metrics["Connected"] == "Yes"

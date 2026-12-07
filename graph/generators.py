@@ -229,3 +229,46 @@ def generate_complete(n: int) -> GeneratedGraph:
     H.add_nodes_from(range(n))
     H.add_edges_from(nx.complete_graph(n).edges)
     return GeneratedGraph(H, COMPLETE, {"n": n}, None)
+
+
+# Which parameters each family takes, and whether it uses the graph seed.
+FAMILY_PARAMETERS: dict[str, tuple[str, ...]] = {
+    ERDOS_RENYI: ("n", "p"),
+    RANDOM_REGULAR: ("n", "d"),
+    GRID: ("rows", "cols"),
+    COMPLETE: ("n",),
+}
+SEEDED_FAMILIES: frozenset[str] = frozenset({ERDOS_RENYI, RANDOM_REGULAR})
+
+
+def generate_graph(
+    graph_type: str, params: dict[str, Any], seed: int | None = None
+) -> GeneratedGraph:
+    """Dispatch to the generator for ``graph_type``.
+
+    Args:
+        graph_type: One of ``config.GRAPH_TYPES``.
+        params: Exactly the parameters listed in :data:`FAMILY_PARAMETERS`.
+        seed: Graph seed; ignored (recorded as None) for deterministic families.
+
+    Raises:
+        ValueError: for an unknown type, missing or unexpected parameters, or
+            any invalid parameter value.
+    """
+    if graph_type not in FAMILY_PARAMETERS:
+        raise ValueError(
+            f"Unknown graph type {graph_type!r}; choose one of {config.GRAPH_TYPES}."
+        )
+    expected = set(FAMILY_PARAMETERS[graph_type])
+    if set(params) != expected:
+        raise ValueError(
+            f"{graph_type} graphs take parameters {sorted(expected)}, "
+            f"got {sorted(params)}."
+        )
+    if graph_type == ERDOS_RENYI:
+        return generate_erdos_renyi(params["n"], params["p"], seed)
+    if graph_type == RANDOM_REGULAR:
+        return generate_random_regular(params["n"], params["d"], seed)
+    if graph_type == GRID:
+        return generate_grid(params["rows"], params["cols"])
+    return generate_complete(params["n"])

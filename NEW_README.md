@@ -189,6 +189,63 @@ Acceptance checks (all **measured**, 2026-12-07):
   4 edges, density 0.667, average degree 2.000, 1 component, connected.
 - `pytest`: **140 passed** (whole suite).
 
+### Day 4 — graph visualization and graph configuration state: complete
+
+The Graph Generation page now works end to end:
+
+1. Choose a **graph type**. The parameter inputs change to match it: n and
+   p; n and d; rows and columns; or n.
+2. Set parameters (limits shown beside the inputs) and, for Erdős–Rényi and
+   random regular graphs, a **graph seed**.
+3. Press **Generate graph**. This is the only action that creates a graph.
+   Editing inputs, switching type, changing layout, or leaving and returning
+   to the page keeps the current graph.
+4. The graph is drawn with a **layout selector**: Spring, Circular, Shell,
+   and Grid (offered for grid graphs only).
+5. Beside the drawing, a **configuration panel** lists the type, every
+   parameter, and the seed ("not used (deterministic)" for grid and complete
+   graphs).
+6. The properties panel below describes the generated graph.
+
+Invalid settings (for example a random regular graph with n·d odd, or a
+20 × 20 grid) show a clear error, and the previous graph is kept.
+
+Code added or changed:
+
+- `graph/visualization.py`: `compute_layout(G, layout)` for the four
+  layouts, `available_layouts(G)`, `bfs_shells(G)`, and automatic label
+  hiding above 60 vertices.
+- `graph/generators.py`: `generate_graph(type, params, seed)` calls the
+  right generator; `FAMILY_PARAMETERS` and `SEEDED_FAMILIES` describe each
+  family.
+- `dashboard/state.py`: stores the current graph, a version number that
+  rises with each new graph, and layout positions cached per graph version
+  and layout.
+- `dashboard/graph_page.py`: the controls, drawing, configuration panel, and
+  properties panel. The Day 1–3 preview graph is removed.
+
+Acceptance checks (all **measured**, 2026-12-07; the page tests drive the
+real app through Streamlit's `AppTest`):
+
+- All four types generate and render: ER n=12, p=1 → 66 edges; regular n=10,
+  d=4 → 20 edges; grid 2 × 3 → 7 edges; K5 → 10 edges.
+- The properties panel matches `compute_graph_properties` of the stored,
+  drawn graph.
+- Reruns don't change the graph:
+  - two plain reruns, editing the seed without pressing Generate, switching
+    graph type, changing layout, and switching to another section and back
+    all keep the same edge set and version number.
+- Seeds: the same seed and parameters reproduce the same edge set, and a
+  different seed changes it.
+- Layout positions stay identical across reruns. The grid layout is offered
+  only for grids.
+- Above 60 vertices, labels are hidden and a note explains that hovering
+  shows ids.
+- Layout timings at 200 vertices (complete, dense ER, 10 × 20 grid,
+  3-regular): spring at most 0.10 s; circular and shell at most 0.002 s.
+- `streamlit run app.py`: health `ok`, no warnings in the server log.
+- `pytest`: **189 passed** (whole suite).
+
 ## Design decisions so far
 
 - **Configuration layer.** All defaults, limits, seeds, and thresholds live
@@ -204,9 +261,8 @@ Acceptance checks (all **measured**, 2026-12-07):
 - **Drawing layout seed.** `graph/visualization.py` uses a fixed spring
   layout seed so the same graph is drawn identically on every rerun. It is a
   drawing setting only and is independent of the three analysis seeds.
-- **Preview graph.** The diamond graph on the Graph Generation page is a
-  rendering check (reference graph C from the plan), not a fifth graph
-  family.
+- **Preview graph (Days 1–3 only).** A hand-built diamond graph was used as
+  a rendering check until the Day 4 controls existed; it has been removed.
 - **Error boundary.** `app.py` catches errors at the page level. A
   `ValueError` is shown as "Invalid input"; anything else is shown with its
   technical details in an expander. Errors are reported, never hidden.
@@ -225,22 +281,46 @@ Acceptance checks (all **measured**, 2026-12-07):
   d-regular graphs. Complementing is one-to-one, so it does not change that.
 - **Feasibility.** With 0 ≤ d < n and n·d even, a simple d-regular graph
   always exists, so these two checks are the complete feasibility test.
-
 - **Grids share the node limit.** A grid is limited to 30 per side and to
   200 vertices in total, the same node limit as the other families, because
   analysis cost depends on the vertex count rather than the family. For
   example, a 20 × 20 grid (400 vertices) is rejected with a message.
 - **Density for n < 2 is N/A.** `nx.density` returns 0 there, which would
   present an undefined ratio as a measured zero.
+- **Default edge probability is 0.25, not 0.2.** CLAUDE.md asks for
+  connected defaults where practical. With n = 20 and seed 42, p = 0.2 gave
+  a graph with 2 components (measured). p = 0.25 is connected for seed 42 and
+  for 92 of seeds 0–99, against 77 at p = 0.2.
+- **Generate only on button press.** All parameters sit in a Streamlit form,
+  so editing them never regenerates the graph by itself. The graph-type
+  choice sits outside the form so the inputs can change with it.
+- **The UI always uses a fixed seed.** The generators accept `seed = None`,
+  but the page always passes an integer, so every graph made in the app can
+  be reproduced.
+- **Shell layout uses distance rings.** NetworkX's default shell layout puts
+  all vertices on one circle, which is the same as the circular layout.
+  Instead, vertices are placed in rings by hop distance from the
+  lowest-labelled vertex. Vertices in other components form the outer ring.
+- **Labels hidden above 60 vertices.** Labels overlap and become unreadable
+  on larger graphs. Hover still shows each vertex's id and degree.
+- **Positions cached per graph version and layout.** Each vertex stays in the
+  same place on every rerun and, later, on every page that draws the same
+  graph. A new graph discards the old positions.
 
 ## Next step
 
-Day 4 is graph visualization and graph configuration state:
+Day 5 is demand-pair selection, in `demand_pairs/selection.py` and
+`demand_pairs/validation.py`, plus the Demand Pairs page:
 
-- generation controls that change with the selected graph type;
-- a layout selector (spring, circular, shell, and grid layout for grids,
-  using the `coord` attribute);
-- the graph seed and parameters displayed beside the graph;
-- the generated graph stored in `st.session_state`, so reruns don't change
-  it;
-- the preview graph replaced by the generated graph in the properties panel.
+- **Manual:** pick two distinct vertices, see the list, and remove pairs.
+  Self-pairs, invalid vertices, and duplicates (including reversed ones) are
+  rejected.
+- **Random:** k pairs sampled without replacement using the separate
+  demand-pair seed, reproducible, and rejected when k exceeds the valid
+  pairs.
+- **All valid pairs:** every unordered pair, n(n−1)/2 before filtering, with
+  the count shown before analysis. On a disconnected graph, keep only pairs
+  connected in the original graph and report how many were excluded.
+- Pairs stored as `(min(u, v), max(u, v))`.
+- Generating a new graph must clear the selected pairs (the TODO in
+  `dashboard/state.py`).

@@ -21,11 +21,14 @@ import pytest
 import config
 from graph.generators import (
     COMPLETE,
+    FAMILY_PARAMETERS,
+    SEEDED_FAMILIES,
     ERDOS_RENYI,
     GRID,
     RANDOM_REGULAR,
     generate_complete,
     generate_erdos_renyi,
+    generate_graph,
     generate_grid,
     generate_random_regular,
     grid_node_id,
@@ -315,3 +318,46 @@ def test_complete_rejects_invalid_n(n) -> None:
 
 def test_all_four_type_names_match_config() -> None:
     assert (ERDOS_RENYI, RANDOM_REGULAR, GRID, COMPLETE) == config.GRAPH_TYPES
+
+
+# ---------------------------------------------------------------------------
+# Dispatcher (Day 4)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "graph_type, params, seed, direct",
+    [
+        (ERDOS_RENYI, {"n": 15, "p": 0.3}, 4, lambda: generate_erdos_renyi(15, 0.3, 4)),
+        (RANDOM_REGULAR, {"n": 12, "d": 4}, 4, lambda: generate_random_regular(12, 4, 4)),
+        (GRID, {"rows": 3, "cols": 4}, None, lambda: generate_grid(3, 4)),
+        (COMPLETE, {"n": 7}, None, lambda: generate_complete(7)),
+    ],
+)
+def test_generate_graph_matches_direct_call(graph_type, params, seed, direct) -> None:
+    via_dispatch = generate_graph(graph_type, params, seed)
+    expected = direct()
+    assert via_dispatch.graph_type == expected.graph_type == graph_type
+    assert via_dispatch.params == expected.params
+    assert edge_set(via_dispatch.graph) == edge_set(expected.graph)
+
+
+def test_generate_graph_ignores_seed_for_deterministic_types() -> None:
+    assert generate_graph(GRID, {"rows": 2, "cols": 2}, seed=5).seed is None
+
+
+@pytest.mark.parametrize(
+    "graph_type, params, message",
+    [
+        ("Hypercube", {"n": 3}, "Unknown graph type"),
+        (ERDOS_RENYI, {"n": 5}, "take parameters"),
+        (COMPLETE, {"n": 5, "p": 0.1}, "take parameters"),
+        (RANDOM_REGULAR, {"n": 5, "d": 3}, "must be even"),
+    ],
+)
+def test_generate_graph_rejects_bad_requests(graph_type, params, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        generate_graph(graph_type, params, 1)
+
+
+def test_family_parameters_cover_every_type() -> None:
+    assert set(FAMILY_PARAMETERS) == set(config.GRAPH_TYPES)
+    assert SEEDED_FAMILIES == {ERDOS_RENYI, RANDOM_REGULAR}
