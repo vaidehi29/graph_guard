@@ -246,6 +246,65 @@ real app through Streamlit's `AppTest`):
 - `streamlit run app.py`: health `ok`, no warnings in the server log.
 - `pytest`: **189 passed** (whole suite).
 
+### Day 5 — demand-pair selection modes: complete
+
+The Demand Pairs page shows the current graph's pair counts: possible pairs
+n(n−1)/2 and valid (connected) pairs. It warns when some pairs are
+unreachable. Then it offers three modes:
+
+| Mode | How it works |
+|---|---|
+| Manual selection | Pick vertex u and vertex v, press **Add pair**, review the list, remove pairs or clear it, then press **Use these N pairs**. |
+| Random selection | Set k (1 up to the number of valid pairs) and a **demand-pair seed**, then press **Select random pairs**. |
+| Select all valid pairs | The page shows how many pairs will be selected (and how many are excluded) **before** you press **Select all valid pairs**. |
+
+The **Current demand pairs** panel shows the mode, the pair count, the
+demand-pair seed (or "not used"), the number of unreachable pairs excluded,
+the policy, and the full pair table. It also has a **Clear demand pairs**
+button.
+
+Code added or changed:
+
+- `demand_pairs/validation.py`: `canonical_pair`, `component_index`, and
+  `validate_pair`, which rejects invalid vertex ids, self-pairs, duplicates in
+  either order, and unreachable pairs, each with a message.
+- `demand_pairs/selection.py`: `select_manual_pairs`, `add_manual_pair`,
+  `remove_manual_pairs`, `select_random_pairs`, `select_all_valid_pairs`,
+  and counting helpers. Every mode returns a `DemandPairSelection` record:
+  mode, sorted canonical pairs, seed, policy, possible pairs, connected
+  pairs, and unreachable pairs.
+- `dashboard/state.py`: stores the selection with the graph version it was
+  made for. Generating a new graph clears the selection and the manual list,
+  which resolves the Day 4 TODO.
+- `config.py`: `DEMAND_PAIR_POLICY` and its explanation text, and
+  `LARGE_PAIR_WARNING_THRESHOLD = 5000`.
+
+Acceptance checks (all **measured**, 2026-12-07):
+
+- No pair contains the same vertex twice, and there are no duplicates or
+  reversed duplicates. Every pair is stored as `(min, max)`.
+- Random mode:
+  - the same graph, k, and seed give the same pairs, and a different seed
+    gives different ones;
+  - it returns exactly k pairs;
+  - it rejects k above the number of valid pairs, k < 1, and non-integer k or
+    seed.
+- Random selection neither reads nor changes Python's or NumPy's global
+  random state and never changes the graph. Changing the demand-pair seed in
+  the app leaves the graph's edges and version number unchanged.
+- All-pairs mode returns n(n−1)/2 pairs before filtering. On connected
+  graphs (K2, K5, K20, a 3 × 4 grid) that is all of them. On the disconnected
+  test graph (triangle + edge + isolated vertex) it selects 4 pairs and
+  reports 11 of 15 excluded.
+- Manual mode rejects invalid vertex ids, self-pairs, duplicates, reversed
+  duplicates, and unreachable pairs.
+- Generating a new graph clears the selected pairs. A selection stored for an
+  old graph version is never returned.
+- Largest case, K200 (19,900 pairs): all-pairs selection 0.002 s, a random
+  sample of all 19,900 pairs 0.010 s, and the whole page run 0.03 s. The
+  large-set warning is shown.
+- `pytest`: **256 passed** (whole suite).
+
 ## Design decisions so far
 
 - **Configuration layer.** All defaults, limits, seeds, and thresholds live
@@ -306,21 +365,37 @@ real app through Streamlit's `AppTest`):
 - **Positions cached per graph version and layout.** Each vertex stays in the
   same place on every rerun and, later, on every page that draws the same
   graph. A new graph discards the old positions.
+- **One demand-pair policy for all modes: connected pairs only.** CLAUDE.md
+  requires all-pairs mode to keep only pairs connected in the original graph
+  and to use one policy throughout. So random mode samples only connected
+  pairs, and manual mode rejects an unreachable pair with an explanation.
+  Each selection records the policy and the count of excluded pairs, so later
+  metrics never mix unreachable pairs into finite-distance results.
+- **Every mode needs an explicit confirm.** Changing mode, editing the manual
+  list, or changing k or the seed doesn't replace the current selection. Only
+  **Use these N pairs**, **Select random pairs**, or **Select all valid
+  pairs** does.
+- **Selections are tied to a graph version.** A selection is stored with the
+  graph version it was made for and is ignored if the graph changes, so pairs
+  can never be applied to the wrong graph.
+- **Random sampling uses a private random generator.** It is seeded only by
+  the demand-pair seed and samples from the sorted list of valid pairs. The
+  result depends only on (graph, k, seed), and graph generation and edge
+  deletion are unaffected.
+- **Large demand sets warn but are not capped.** Above 5,000 pairs the page
+  warns that later per-edge analysis will be slower. Selection is still
+  allowed. TODO: replace the threshold with a measured value after Day 19.
 
 ## Next step
 
-Day 5 is demand-pair selection, in `demand_pairs/selection.py` and
-`demand_pairs/validation.py`, plus the Demand Pairs page:
+Day 6 is Week 1 integration and validation:
 
-- **Manual:** pick two distinct vertices, see the list, and remove pairs.
-  Self-pairs, invalid vertices, and duplicates (including reversed ones) are
-  rejected.
-- **Random:** k pairs sampled without replacement using the separate
-  demand-pair seed, reproducible, and rejected when k exceeds the valid
-  pairs.
-- **All valid pairs:** every unordered pair, n(n−1)/2 before filtering, with
-  the count shown before analysis. On a disconnected graph, keep only pairs
-  connected in the original graph and report how many were excluded.
-- Pairs stored as `(min(u, v), max(u, v))`.
-- Generating a new graph must clear the selected pairs (the TODO in
-  `dashboard/state.py`).
+1. Add a compact configuration summary visible across pages: graph type and
+   parameters, graph seed, vertex and edge counts, demand-pair mode,
+   demand-pair seed, number of selected pairs, and number of unreachable
+   pairs.
+2. Add **Reset graph** and **Reset demand pairs** actions.
+3. Test every graph type with every demand-pair mode, 12 combinations.
+4. Fix any state-management issues before analysis features begin.
+5. Go through the Week 1 completion checklist in README.md and record the
+   evidence for each item.

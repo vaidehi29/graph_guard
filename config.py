@@ -65,6 +65,23 @@ DEMAND_PAIR_MODES: tuple[str, ...] = (
 )
 DEFAULT_RANDOM_PAIR_COUNT: int = 10
 
+# DECISION: one policy for every mode (CLAUDE.md 1.3, README Day 5): a demand
+# pair is valid only if its two vertices are connected in the original graph.
+# All-pairs mode reports how many possible pairs were excluded; random mode
+# samples only valid pairs; manual mode rejects an unreachable pair with a
+# message. Stored with every selection so saved experiments record it.
+DEMAND_PAIR_POLICY: str = "connected-in-original-graph"
+DEMAND_PAIR_POLICY_TEXT: str = (
+    "Only pairs whose vertices are connected in the original graph are used. "
+    "Pairs in different components have no shortest path, so they are "
+    "excluded and counted separately."
+)
+
+# Pair counts above this show a warning that later per-edge analysis will be
+# slower. Not a cap: the selection is still allowed.
+# TODO: replace with a measured threshold after Day 19 profiling.
+LARGE_PAIR_WARNING_THRESHOLD: int = 5000
+
 # ---------------------------------------------------------------------------
 # Criticality categories (CLAUDE.md section 4.3)
 # ---------------------------------------------------------------------------

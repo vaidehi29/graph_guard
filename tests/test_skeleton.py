@@ -32,6 +32,8 @@ MODULES = [
     "graph.generators",
     "graph.graph_properties",
     "demand_pairs",
+    "demand_pairs.validation",
+    "demand_pairs.selection",
     "criticality",
     "simulation",
     "experiments",

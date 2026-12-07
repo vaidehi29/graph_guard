@@ -14,6 +14,7 @@ from __future__ import annotations
 import pytest
 
 from dashboard import state as app_state
+from demand_pairs.selection import select_all_valid_pairs
 from graph.generators import generate_complete, generate_grid
 from graph.visualization import CIRCULAR, SPRING
 
@@ -51,3 +52,45 @@ def test_new_graph_discards_old_positions() -> None:
     pos = app_state.get_positions(s, SPRING)
     assert set(pos) == {0, 1, 2, 3}
     assert all(key[0] == 2 for key in s[app_state.POSITIONS])
+
+
+# ---------------------------------------------------------------------------
+# Demand pairs (Day 5)
+# ---------------------------------------------------------------------------
+def test_demand_pairs_require_a_graph() -> None:
+    with pytest.raises(ValueError, match="Generate a graph"):
+        app_state.set_demand_pairs({}, select_all_valid_pairs(generate_complete(3).graph))
+
+
+def test_demand_pairs_stored_for_current_graph() -> None:
+    s: dict = {}
+    gen = generate_complete(4)
+    app_state.set_current_graph(s, gen)
+    sel = select_all_valid_pairs(gen.graph)
+    app_state.set_demand_pairs(s, sel)
+    assert app_state.get_demand_pairs(s) is sel
+    app_state.clear_demand_pairs(s)
+    assert app_state.get_demand_pairs(s) is None
+
+
+def test_new_graph_clears_demand_pairs_and_manual_draft() -> None:
+    s: dict = {}
+    gen = generate_complete(4)
+    app_state.set_current_graph(s, gen)
+    app_state.set_demand_pairs(s, select_all_valid_pairs(gen.graph))
+    app_state.set_manual_draft(s, ((0, 1),))
+    app_state.set_current_graph(s, generate_grid(2, 2))
+    assert app_state.get_demand_pairs(s) is None
+    assert app_state.get_manual_draft(s) == ()
+
+
+def test_stale_selection_never_returned() -> None:
+    # Even if a stale entry survived, a version mismatch hides it.
+    s: dict = {}
+    gen = generate_complete(4)
+    app_state.set_current_graph(s, gen)
+    app_state.set_demand_pairs(s, select_all_valid_pairs(gen.graph))
+    stale = s[app_state.DEMAND_PAIRS]
+    app_state.set_current_graph(s, generate_complete(5))
+    s[app_state.DEMAND_PAIRS] = stale
+    assert app_state.get_demand_pairs(s) is None
