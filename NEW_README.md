@@ -381,6 +381,76 @@ all-pairs mode selects 17.
 **Week 1 milestone reached:** the application produces a reproducible
 graph-and-demand-pair input for analysis.
 
+### Day 7 — baseline shortest-path distances: complete
+
+`criticality/distances.py` provides:
+
+- `compute_pair_distances(G, pairs)`: the hop distance for every pair, using
+  BFS because the graph is unweighted. Pairs are grouped by source (the
+  smaller vertex of each canonical pair), so one BFS serves every pair with
+  that source. The result is a **read-only** mapping from canonical pair to
+  distance, plus the number of BFS runs. An **unreachable pair maps to
+  `None`**, never to a large number or infinity.
+- `compute_baseline_distances(G, pairs)`: the same on the original graph, plus
+  the original **connected-component count**.
+
+Invalid input is rejected with a message: a vertex not in the graph, a
+self-pair, a duplicate or reversed duplicate, a directed graph, or a
+multigraph. The graph is never modified.
+
+Nothing is shown in the app yet, as the plan schedules. The analysis page
+will use this module from Day 8, and a per-pair distance table is planned for
+Day 13.
+
+Acceptance checks (all **measured**, 2026-12-07; `tests/test_distances.py`):
+
+- Hand-computed distances are correct on:
+  - a path (0→3 = 3);
+  - a 6-cycle (opposite vertices = 3, never the long way round);
+  - the diamond (0→3 = 2 by either route);
+  - a 2 × 3 grid (Manhattan distance);
+  - K7 (all 1).
+- On 6 generated graphs (ER, sparse disconnected ER, random regular, grid,
+  path, cycle), every unordered pair matches `networkx.shortest_path_length`,
+  including `None` for unreachable pairs.
+- Every selected pair has exactly one result; reversed input is normalised.
+- One BFS runs per distinct source. All pairs of K30 take 29 BFS runs, not
+  435.
+- The original graph is unchanged after the computation. The result cannot be
+  edited (writing to it raises `TypeError`).
+- The component count is recorded correctly for empty, connected, 2-component,
+  and random disconnected graphs.
+- `pytest`: **318 passed** (whole suite).
+
+Speed at the largest supported size (median of 5 runs):
+
+| Case | Pairs | BFS runs | Edges | Baseline time |
+|---|---|---|---|---|
+| K200, all pairs | 19,900 | 199 | 19,900 | 16.5 ms |
+| ER n=200, p=0.5, all pairs | 19,900 | 199 | 9,915 | 18.5 ms |
+| ER n=200, p=0.05, all pairs | 19,900 | 199 | 1,025 | 21.2 ms |
+| Grid 10 × 20, all pairs | 19,900 | 199 | 370 | 20.6 ms |
+| Random regular n=200, d=3, all pairs | 19,900 | 199 | 300 | 20.3 ms |
+| ER n=200, p=0.05, 50 random pairs | 50 | 42 | 1,025 | 2.2 ms |
+
+**Risk for Day 8 (estimated, not measured).** The plan scores each edge by
+removing it and recomputing every pair's distance. Multiplying the baseline
+time by the number of edges gives:
+
+| Case | Estimated per-edge analysis time |
+|---|---|
+| K200, all pairs | about 330 s |
+| ER n=200, p=0.5, all pairs | about 180 s |
+| ER n=200, p=0.05, all pairs | about 22 s |
+| Sparse graphs (grid, d=3), all pairs | 6–8 s |
+| 50 random pairs | about 2 s |
+
+Dense graphs with all pairs would be too slow for an interactive page. The
+plan says to build the straightforward, correct version first and profile on
+Day 19. Day 8 should therefore keep the straightforward method as the
+reference and measure its real cost. If a faster method is added, it must be
+tested against that reference, never used in its place untested.
+
 ## Design decisions so far
 
 - **Configuration layer.** All defaults, limits, seeds, and thresholds live
@@ -470,22 +540,36 @@ graph-and-demand-pair input for analysis.
   `PERSISTENT_WIDGET_KEYS` in `app.py`. Inputs that come from a stored
   result, such as the random k and seed, are prefilled from that result
   instead.
+- **Distances live in `criticality/distances.py`, not `scoring.py`.** The
+  same routine is used for the baseline (Day 7), each single-edge removal
+  (Day 8), and combined failures (Day 12, in `simulation/`). A separate
+  module lets all three share one implementation, so they are measured
+  identically, and `simulation` doesn't have to depend on the scoring code.
+- **Source of a pair = its smaller vertex.** This is a consistent ordering
+  for undirected pairs and makes BFS grouping deterministic.
+- **Unreachable = `None`.** No numeric sentinel is ever stored, so no later
+  sum or average can silently include an infinite distance.
+- **Baseline results are read-only** (`MappingProxyType`), so the reference
+  every failure is compared against cannot be changed by a later step.
 
 ## Next step
 
-Week 2 starts with Day 7, baseline shortest-path distances, in
-`criticality/scoring.py`:
+Day 8 is individual edge-removal analysis, in `criticality/scoring.py`. For
+every original edge e:
 
-- Compute the original hop distance for every selected demand pair with BFS
-  (the graph is unweighted).
-- Group pairs by source vertex so one BFS serves every pair sharing that
-  source.
-- Return a pair → distance mapping. Unreachable pairs are `None`, never a
-  large number. Under the current policy no selected pair is unreachable,
-  but the function must still handle it.
-- Record the baseline number of connected components.
-- Tests:
-  - distances match `networkx.shortest_path_length` on small graphs, both
-    connected and disconnected;
-  - the original graph is not modified;
-  - every selected pair has exactly one result.
+1. Remove e from a **copy** of the original graph (or an equivalent read-only
+   view). Each edge is scored against the original graph, never cumulatively.
+2. Recompute the selected pairs' distances with `compute_pair_distances`.
+3. Compare them with the baseline and record which pairs are affected: the
+   distance increased, or the pair became disconnected.
+4. Store the per-edge results in a structured table.
+
+Tests:
+
+- A bridge disconnects the pairs that cross it.
+- An edge off every selected route leaves all distances unchanged.
+- An edge with an equal-length alternative route has zero impact.
+- Every score is computed from the same original graph.
+
+Also **measure** the real cost against the Day 7 estimates above before
+deciding whether any optimisation is needed.

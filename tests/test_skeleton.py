@@ -35,6 +35,7 @@ MODULES = [
     "demand_pairs.validation",
     "demand_pairs.selection",
     "criticality",
+    "criticality.distances",
     "simulation",
     "experiments",
     "dashboard",
