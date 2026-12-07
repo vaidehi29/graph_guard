@@ -20,6 +20,12 @@ from dashboard import (
     demand_pairs_page,
     graph_page,
 )
+from dashboard.summary import render_summary
+
+# Widget keys whose values must survive switching to another section.
+# Streamlit deletes a widget's state when the widget is not drawn in a run;
+# re-assigning the key at the start of every run keeps it (README Day 6).
+PERSISTENT_WIDGET_KEYS: tuple[str, ...] = ("dp-mode",)
 
 PAGES = {
     "Graph Generation": graph_page.render,
@@ -46,6 +52,10 @@ def main() -> None:
         st.error(f"Configuration error: {exc}")
         st.stop()
 
+    for key in PERSISTENT_WIDGET_KEYS:
+        if key in st.session_state:
+            st.session_state[key] = st.session_state[key]
+
     section = st.sidebar.radio("Section", list(PAGES))
 
     # DECISION: catch errors at the page boundary so a user never sees a bare
@@ -59,6 +69,9 @@ def main() -> None:
         st.error(f"Unexpected error in '{section}': {exc}")
         with st.expander("Technical details"):
             st.exception(exc)
+
+    # Drawn after the page so it reflects any change the page just made.
+    render_summary()
 
 
 if __name__ == "__main__":

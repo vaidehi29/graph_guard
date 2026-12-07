@@ -104,3 +104,28 @@ def test_drawing_does_not_mutate_grid_graph(layout: str) -> None:
     before = (list(G.nodes(data=True)), sorted(G.edges))
     make_graph_figure(G, compute_layout(G, layout))
     assert (list(G.nodes(data=True)), sorted(G.edges)) == before
+
+
+# ---------------------------------------------------------------------------
+# Highlighting (Day 6)
+# ---------------------------------------------------------------------------
+def test_highlighted_vertices_drawn_as_separate_diamond_trace() -> None:
+    G = generate_complete(6).graph
+    fig = make_graph_figure(G, highlight_nodes={1, 4}, highlight_name="pair endpoint")
+    edge_trace, plain, marked = fig.data
+    assert sorted(plain.text) == ["0", "2", "3", "5"]
+    assert sorted(marked.text) == ["1", "4"]
+    assert marked.marker.symbol == "diamond"  # shape cue, not colour alone
+    assert marked.name == "pair endpoint"
+    assert fig.layout.showlegend
+
+
+def test_no_highlight_means_no_extra_trace_or_legend() -> None:
+    fig = make_graph_figure(generate_complete(4).graph)
+    assert len(fig.data) == 2
+    assert not fig.layout.showlegend
+
+
+def test_highlighting_unknown_vertex_rejected() -> None:
+    with pytest.raises(ValueError, match="not in the graph"):
+        make_graph_figure(generate_complete(3).graph, highlight_nodes={7})

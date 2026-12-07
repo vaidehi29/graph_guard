@@ -14,7 +14,7 @@ WHY       : Users need to see the graph they are analysing. Days 10-13 will
 
 from __future__ import annotations
 
-from collections.abc import Hashable, Mapping
+from collections.abc import Collection, Hashable, Mapping
 
 import networkx as nx
 import plotly.graph_objects as go
@@ -104,6 +104,8 @@ def make_graph_figure(
     pos: Mapping[Hashable, Position] | None = None,
     title: str | None = None,
     show_labels: bool | None = None,
+    highlight_nodes: Collection[Hashable] = (),
+    highlight_name: str = "highlighted",
 ) -> go.Figure:
     """Build a Plotly figure showing the nodes and edges of ``G``.
 
@@ -115,10 +117,18 @@ def make_graph_figure(
         show_labels: Draw vertex ids on the vertices. Defaults to True only
             when the graph has at most ``config.MAX_LABELLED_NODES`` vertices.
             Hovering always shows the vertex id and degree.
+        highlight_nodes: Vertices to emphasise. They are drawn as larger
+            diamonds in a different colour, so the highlight does not rely on
+            colour alone, and a legend entry named ``highlight_name`` appears.
+        highlight_name: Legend text for the highlighted vertices.
 
     Raises:
-        ValueError: if ``pos`` is given but lacks a position for some node.
+        ValueError: if ``pos`` is given but lacks a position for some node,
+            or ``highlight_nodes`` contains a vertex not in ``G``.
     """
+    unknown = [n for n in highlight_nodes if n not in G]
+    if unknown:
+        raise ValueError(f"Cannot highlight vertices not in the graph: {unknown[:10]}")
     if pos is None:
         pos = compute_layout(G)
     missing = [node for node in G.nodes if node not in pos]
@@ -135,7 +145,8 @@ def make_graph_figure(
         edge_x += [x0, x1, None]
         edge_y += [y0, y1, None]
 
-    nodes = list(G.nodes)
+    highlighted = set(highlight_nodes)
+    nodes = [n for n in G.nodes if n not in highlighted]
     # Thinner edges keep dense graphs readable.
     edge_width = 1.5 if G.number_of_edges() <= 300 else 0.5
 
@@ -163,10 +174,34 @@ def make_graph_figure(
         name="vertices",
     )
 
-    fig = go.Figure(data=[edge_trace, node_trace])
+    traces = [edge_trace, node_trace]
+    if highlighted:
+        marked = [n for n in G.nodes if n in highlighted]
+        traces.append(
+            go.Scatter(
+                x=[pos[n][0] for n in marked],
+                y=[pos[n][1] for n in marked],
+                mode="markers+text" if show_labels else "markers",
+                text=[str(n) for n in marked],
+                textposition="middle center",
+                textfont={"color": "white"},
+                marker={
+                    "size": 30 if show_labels else 13,
+                    "symbol": "diamond",
+                    "color": "#1f4e9c",
+                    "line": {"width": 1, "color": "#0b2350"},
+                },
+                hovertext=[f"vertex {n} — degree {G.degree[n]} ({highlight_name})" for n in marked],
+                hoverinfo="text",
+                name=highlight_name,
+            )
+        )
+
+    fig = go.Figure(data=traces)
     fig.update_layout(
         title=title,
-        showlegend=False,
+        showlegend=bool(highlighted),
+        legend={"orientation": "h", "y": -0.02},
         margin={"l": 10, "r": 10, "t": 40 if title else 10, "b": 10},
         xaxis={"visible": False},
         yaxis={"visible": False, "scaleanchor": "x"},

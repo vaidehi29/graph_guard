@@ -94,3 +94,34 @@ def test_stale_selection_never_returned() -> None:
     app_state.set_current_graph(s, generate_complete(5))
     s[app_state.DEMAND_PAIRS] = stale
     assert app_state.get_demand_pairs(s) is None
+
+
+# ---------------------------------------------------------------------------
+# Resets (Day 6)
+# ---------------------------------------------------------------------------
+def test_reset_graph_removes_graph_and_derived_state() -> None:
+    s: dict = {}
+    gen = generate_complete(4)
+    app_state.set_current_graph(s, gen)
+    app_state.get_positions(s, SPRING)
+    app_state.set_demand_pairs(s, select_all_valid_pairs(gen.graph))
+    app_state.set_manual_draft(s, ((0, 1),))
+    app_state.reset_graph(s)
+    assert app_state.get_current_graph(s) is None
+    assert app_state.get_demand_pairs(s) is None
+    assert app_state.get_manual_draft(s) == ()
+    assert app_state.POSITIONS not in s
+    # The counter is kept, so the next graph cannot match old stored data.
+    assert app_state.set_current_graph(s, generate_complete(3)) == 2
+
+
+def test_reset_demand_pairs_keeps_graph() -> None:
+    s: dict = {}
+    gen = generate_complete(4)
+    app_state.set_current_graph(s, gen)
+    app_state.set_demand_pairs(s, select_all_valid_pairs(gen.graph))
+    app_state.set_manual_draft(s, ((0, 1),))
+    app_state.reset_demand_pairs(s)
+    assert app_state.get_current_graph(s) is gen
+    assert app_state.get_demand_pairs(s) is None
+    assert app_state.get_manual_draft(s) == ()

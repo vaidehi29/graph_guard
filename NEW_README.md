@@ -305,6 +305,82 @@ Acceptance checks (all **measured**, 2026-12-07):
   large-set warning is shown.
 - `pytest`: **256 passed** (whole suite).
 
+### Day 6 — Week 1 integration and validation: complete
+
+What was added:
+
+- **Configuration summary** in the sidebar on every page, built from stored
+  state:
+  - the graph type and parameters, the graph seed, and the vertex and edge
+    counts;
+  - the demand-pair mode and seed, the number of selected pairs, and the
+    number of unreachable pairs excluded.
+- **Reset graph** removes the graph, its demand pairs, the manual list, and
+  cached positions. **Reset demand pairs** removes the selection and the
+  manual list but keeps the graph. Each button is disabled when there is
+  nothing to reset.
+- **Graph view on the Demand Pairs page.** It uses the layout and cached
+  positions from the Graph Generation page, so vertices stay in the same
+  place. The endpoints of the manual list (or of the current selection) are
+  drawn as larger dark-blue diamonds with a legend, so the highlight doesn't
+  rely on colour alone.
+
+State-management issue found and fixed (**measured**):
+
+- **Bug:** after leaving the Demand Pairs page and returning, the mode reset
+  to Manual. The random-mode inputs also showed the defaults (k = 10, seed 7)
+  while the stored selection used k = 4, seed 99. The stored pairs were
+  correct, but the page contradicted them.
+- **Cause:** Streamlit deletes a widget's state when the widget isn't drawn
+  in a run.
+- **Fix:**
+  - `app.py` re-assigns the `dp-mode` key at the start of every run, so it
+    survives.
+  - The random inputs are prefilled from the current random selection.
+  - A regression test covers both.
+- A second ordering bug was found while building the graph view: the drawing
+  was made before a newly added manual pair was processed. It is now drawn
+  after the controls. A test checks that the pair appears in the same run.
+
+Integration matrix (`tests/test_week1_integration.py`): 4 graph types plus
+a disconnected ER graph, × 3 demand-pair modes = **15 combinations**, all
+driven through the real app. Each combination checks:
+
+- every pair is canonical, inside the graph, and connected in the original
+  graph, with no duplicates;
+- the possible-pair and connected-pair counts are correct;
+- the mode's own result is right:
+  - all-pairs gives exactly the connected pairs;
+  - random gives exactly `select_random_pairs(G, k, seed)`;
+  - manual gives exactly the two pairs entered, in reversed order;
+- the graph's edges and version number are unchanged by pair selection;
+- the sidebar summary reports this exact configuration;
+- all five sections still render without errors.
+
+The disconnected graph (ER n = 15, p = 0.12, seed 2) has 6 components and 17
+of 105 pairs connected. The warning reports 88 unreachable pairs, and
+all-pairs mode selects 17.
+
+- `streamlit run app.py`: health `ok`, no warnings in the server log.
+- `pytest`: **286 passed** (whole suite).
+
+### Week 1 completion checklist (README.md)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Four graph generators work | Done | `test_generators.py`; integration matrix |
+| Graph properties are correct | Done | `test_graph_properties.py` (hand-computed values) |
+| Graph visualization is usable | Done (tested in code) | `test_visualization.py`, page tests. **Not yet viewed in a browser.** |
+| Manual demand-pair selection works | Done | `test_demand_pairs.py`, page tests, matrix |
+| Random demand-pair selection is reproducible | Done | same seed → same pairs, in unit, page, and matrix tests |
+| All-pairs selection is implemented and labelled clearly | Done | count shown before selecting; label "Select all valid pairs" |
+| Disconnected pairs are handled explicitly | Done | excluded count stored, warned, and shown in the summary; disconnected graph in the matrix |
+| Graph and demand-pair seeds are independent | Done | demand seed never changes edges or version; neither uses the global random state |
+| Graph and pairs are preserved across reruns | Done | rerun, section-switch, and widget-persistence regression tests |
+
+**Week 1 milestone reached:** the application produces a reproducible
+graph-and-demand-pair input for analysis.
+
 ## Design decisions so far
 
 - **Configuration layer.** All defaults, limits, seeds, and thresholds live
@@ -385,17 +461,31 @@ Acceptance checks (all **measured**, 2026-12-07):
 - **Large demand sets warn but are not capped.** Above 5,000 pairs the page
   warns that later per-edge analysis will be slower. Selection is still
   allowed. TODO: replace the threshold with a measured value after Day 19.
+- **The configuration summary lives in the sidebar.** It is visible on every
+  page and drawn after the page, so it reflects changes made in the same run.
+- **Reset keeps the version counter.** After **Reset graph**, the next graph
+  gets a new version number, so nothing stored for an earlier graph can match
+  it.
+- **Widget values that must survive page switches** are listed in
+  `PERSISTENT_WIDGET_KEYS` in `app.py`. Inputs that come from a stored
+  result, such as the random k and seed, are prefilled from that result
+  instead.
 
 ## Next step
 
-Day 6 is Week 1 integration and validation:
+Week 2 starts with Day 7, baseline shortest-path distances, in
+`criticality/scoring.py`:
 
-1. Add a compact configuration summary visible across pages: graph type and
-   parameters, graph seed, vertex and edge counts, demand-pair mode,
-   demand-pair seed, number of selected pairs, and number of unreachable
-   pairs.
-2. Add **Reset graph** and **Reset demand pairs** actions.
-3. Test every graph type with every demand-pair mode, 12 combinations.
-4. Fix any state-management issues before analysis features begin.
-5. Go through the Week 1 completion checklist in README.md and record the
-   evidence for each item.
+- Compute the original hop distance for every selected demand pair with BFS
+  (the graph is unweighted).
+- Group pairs by source vertex so one BFS serves every pair sharing that
+  source.
+- Return a pair → distance mapping. Unreachable pairs are `None`, never a
+  large number. Under the current policy no selected pair is unreachable,
+  but the function must still handle it.
+- Record the baseline number of connected components.
+- Tests:
+  - distances match `networkx.shortest_path_length` on small graphs, both
+    connected and disconnected;
+  - the original graph is not modified;
+  - every selected pair has exactly one result.

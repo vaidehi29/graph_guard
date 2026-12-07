@@ -39,6 +39,7 @@ MODULES = [
     "experiments",
     "dashboard",
     "dashboard.state",
+    "dashboard.summary",
     "dashboard.graph_page",
     "dashboard.demand_pairs_page",
     "dashboard.criticality_page",

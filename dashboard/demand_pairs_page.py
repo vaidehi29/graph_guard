@@ -33,6 +33,7 @@ from demand_pairs.selection import (
     select_random_pairs,
 )
 from demand_pairs.validation import Pair
+from graph.visualization import available_layouts, make_graph_figure
 
 
 def pairs_table(pairs: tuple[Pair, ...]) -> pd.DataFrame:
@@ -111,12 +112,20 @@ def render_random(G: nx.Graph, valid: int) -> None:
     if valid == 0:
         st.info("This graph has no connected pairs to sample from.")
         return
+    # Prefill with the settings of the current random selection, so the inputs
+    # never contradict the pairs shown below after leaving and returning.
+    current = app_state.get_demand_pairs(st.session_state)
+    if current is not None and current.mode == RANDOM:
+        default_k, default_seed = len(current), current.seed
+    else:
+        default_k = min(config.DEFAULT_RANDOM_PAIR_COUNT, valid)
+        default_seed = config.DEFAULT_DEMAND_PAIR_SEED
     with st.form("dp-random"):
         k = st.number_input(
             "Number of pairs k",
             min_value=1,
             max_value=valid,
-            value=min(config.DEFAULT_RANDOM_PAIR_COUNT, valid),
+            value=default_k,
             step=1,
             key="dp-k",
             help=f"Between 1 and {valid}, the number of valid pairs in this graph.",
@@ -125,7 +134,7 @@ def render_random(G: nx.Graph, valid: int) -> None:
             "Demand-pair seed",
             min_value=0,
             max_value=2**31 - 1,
-            value=config.DEFAULT_DEMAND_PAIR_SEED,
+            value=default_seed,
             step=1,
             key="dp-seed",
             help="Controls pair selection only. It never changes the graph.",
@@ -162,6 +171,28 @@ def render_all_valid(G: nx.Graph, valid: int) -> None:
         _apply(select_all_valid_pairs(G))
 
 
+def render_pair_graph(G: nx.Graph, pairs: tuple[Pair, ...], what: str) -> None:
+    """Draw the graph with the endpoints of ``pairs`` highlighted.
+
+    Uses the layout chosen on the Graph Generation page and its cached
+    positions, so every vertex is in the same place on both pages.
+    """
+    layout = st.session_state.get(app_state.LAYOUT, config.DEFAULT_LAYOUT)
+    if layout not in available_layouts(G):
+        layout = config.DEFAULT_LAYOUT
+    pos = app_state.get_positions(st.session_state, layout)
+    endpoints = {v for pair in pairs for v in pair}
+    with st.expander(f"Graph — endpoints of {what} marked", expanded=True):
+        st.plotly_chart(
+            make_graph_figure(G, pos, highlight_nodes=endpoints, highlight_name="pair endpoint"),
+            width="stretch",
+        )
+        st.caption(
+            f"Diamonds mark the {len(endpoints)} vertices that appear in {what}. "
+            f"Layout: {layout} (change it on the Graph Generation page)."
+        )
+
+
 def render_current_selection() -> None:
     """Show the stored selection, its provenance, and its pairs."""
     st.subheader("Current demand pairs")
@@ -192,6 +223,7 @@ def render() -> None:
     G = generated.graph
 
     valid = render_graph_summary(G)
+
     mode = st.radio("Selection mode", config.DEMAND_PAIR_MODES, horizontal=True, key="dp-mode")
     if mode == MANUAL:
         render_manual(G)
@@ -199,6 +231,18 @@ def render() -> None:
         render_random(G, valid)
     elif mode == ALL_VALID:
         render_all_valid(G, valid)
+
+    # Drawn after the controls so it reflects a pair added in this same run.
+    # Manual mode with a non-empty list shows the list; otherwise the
+    # applied selection.
+    draft = app_state.get_manual_draft(st.session_state)
+    selection = app_state.get_demand_pairs(st.session_state)
+    if mode == MANUAL and draft:
+        render_pair_graph(G, draft, "the manual list")
+    elif selection is not None:
+        render_pair_graph(G, selection.pairs, "the current demand pairs")
+    else:
+        render_pair_graph(G, (), "the demand pairs (none selected yet)")
 
     st.divider()
     render_current_selection()

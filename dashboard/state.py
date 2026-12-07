@@ -57,6 +57,23 @@ def set_current_graph(state: State, generated: GeneratedGraph) -> int:
     return version
 
 
+def reset_graph(state: State) -> None:
+    """Remove the current graph and everything derived from it.
+
+    DECISION: the version counter is kept, not reset, so a graph generated
+    after a reset gets a new version number and nothing stored for an earlier
+    graph can match it.
+    """
+    for key in (CURRENT_GRAPH, POSITIONS, DEMAND_PAIRS, MANUAL_DRAFT):
+        state.pop(key, None)
+
+
+def reset_demand_pairs(state: State) -> None:
+    """Remove the demand-pair selection and the manual draft; keep the graph."""
+    state.pop(DEMAND_PAIRS, None)
+    state.pop(MANUAL_DRAFT, None)
+
+
 def get_demand_pairs(state: State) -> DemandPairSelection | None:
     """The demand-pair selection for the current graph, or None.
 
